@@ -19,6 +19,10 @@ Start (stdio):
 Einbindung in Claude Code:
     claude mcp add port-killer -- uv run /absoluter/pfad/port-killer-mcp.py
 
+Hinweise für Clients:
+    Beim Verbindungsaufbau sendet der Server `instructions` (Konstante INSTRUCTIONS): check_port
+    statt `lsof`/`netstat`/`ss` für Port-Fragen, kill_port nur auf ausdrückliche Anforderung.
+
 Schutzregeln:
     kill_port beendet nie den Server selbst, einen seiner Vorfahren (z. B. `uv` und den
     MCP-Client) oder PID 1. Prozesse anderer Benutzer werden mangels Rechten als
@@ -43,7 +47,17 @@ SIGKILL_WAIT_SECONDS = 2.0
 MIN_TIMEOUT_SECONDS = 0.5
 MAX_TIMEOUT_SECONDS = 30.0
 
-mcp = FastMCP("port-killer")
+# Wird beim `initialize` an den Client gesendet; Claude Code zeigt den Text beim Sessionstart
+# im System-Prompt an, auch wenn die Tools selbst nur verzögert (deferred) geladen werden.
+INSTRUCTIONS = (
+    "Für Fragen, welcher Prozess einen lokalen TCP-Port belegt (z. B. „was läuft auf Port 8080“), "
+    "check_port verwenden statt `lsof`, `netstat` oder `ss`. "
+    "kill_port nur aufrufen, wenn der Benutzer ausdrücklich verlangt, den Prozess zu beenden; "
+    "vorher mit check_port zeigen, was betroffen ist."
+)
+
+# instructions als Keyword übergeben: ab mcp 2.x ist der zweite Positionsparameter `title`.
+mcp = FastMCP("port-killer", instructions=INSTRUCTIONS)
 
 
 # ---------------------------------------------------------------------------
@@ -228,6 +242,8 @@ def terminate(pid: int, force: bool, timeout: float) -> dict:
 def check_port(port: int) -> dict:
     """Prüft, ob auf einem lokalen TCP-Port ein Prozess lauscht (LISTEN).
 
+    Verwenden für Fragen wie „was läuft auf Port 8080“ oder „ist der Port belegt“,
+    statt `lsof` oder `netstat` aufzurufen.
     Liefert `in_use` und je Prozess PID, Name, Kommandozeile und Benutzer. Verändert nichts.
     """
     validate_port(port)
